@@ -7,6 +7,8 @@ import { notFound } from "./middleware/notFound.js";
 import helmet from "helmet";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import cookieParser from "cookie-parser";
+import { pool } from "./db/pool.js";
+import { redis } from "./db/redis.js";
 
 export function createApp() {
   const app = express();
@@ -30,6 +32,18 @@ export function createApp() {
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
+  });
+
+  app.get("/ready", async (_req, res) => {
+    const [db, cache] = await Promise.allSettled([pool.query("SELECT 1"), redis.ping()]);
+
+    const checks = {
+      postgres: db.status === "fulfilled" ? "ok" : "down",
+      redis: cache.status === "fulfilled" ? "ok" : "down",
+    };
+    const ready = checks.postgres === "ok" && checks.redis === "ok";
+
+    res.status(ready ? 200 : 503).json({ status: ready ? "ready" : "unavailable", checks });
   });
 
   app.use("/api/v1/auth", authRouter);
