@@ -10,6 +10,8 @@ import cookieParser from "cookie-parser";
 import { pool } from "./db/pool.js";
 import { redis } from "./db/redis.js";
 import { withTimeout } from "./lib/timeout.js";
+import cors from "cors";
+import { env } from "./config/env.js";
 
 const READY_TIMEOUT_MS = 2000;
 
@@ -17,6 +19,10 @@ export function createApp() {
   const app = express();
 
   app.disable("x-powered-by");
+
+  if (env.TRUST_PROXY > 0) {
+    app.set("trust proxy", env.TRUST_PROXY);
+  }
 
   app.use(
     pinoHttp({
@@ -30,7 +36,19 @@ export function createApp() {
   );
 
   app.use(helmet());
+
+  app.use(
+    cors({
+      origin: env.CORS_ORIGINS,
+      credentials: true,
+      methods: ["GET", "POST", "PATCH", "PUT", "DELETE"],
+      allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+      exposedHeaders: ["X-Request-Id"],
+      maxAge: 600,
+    }),
+  );
   app.use(express.json({ limit: "100kb" }));
+
   app.use(cookieParser());
 
   app.get("/health", (_req, res) => {

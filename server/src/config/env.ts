@@ -1,4 +1,5 @@
 import { z } from "zod";
+//import { validateURL } from "zod/v4/core";
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -18,6 +19,20 @@ const envSchema = z.object({
   EMAIL_PROVIDER: z.enum(["smtp", "console", "memory"]).default("smtp"),
   SMTP_HOST: z.string().default("localhost"),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  CORS_ORIGINS: z
+    .string()
+    .default("http://localhost:5173")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter((origin) => origin.length > 0),
+    )
+    .refine(
+      (origins) => origins.every((origin) => !origin.endsWith("/")),
+      "CORS_ORIGINS entries must not end with /",
+    ),
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   EMAIL_FROM: z.string().default("Play Basketball <no-reply@playbasketball.dev>"),
 });
 
