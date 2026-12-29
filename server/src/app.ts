@@ -9,6 +9,9 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import cookieParser from "cookie-parser";
 import { pool } from "./db/pool.js";
 import { redis } from "./db/redis.js";
+import { withTimeout } from "./lib/timeout.js";
+
+const READY_TIMEOUT_MS = 2000;
 
 export function createApp() {
   const app = express();
@@ -35,7 +38,10 @@ export function createApp() {
   });
 
   app.get("/ready", async (_req, res) => {
-    const [db, cache] = await Promise.allSettled([pool.query("SELECT 1"), redis.ping()]);
+    const [db, cache] = await Promise.allSettled([
+      withTimeout(pool.query("SELECT 1"), READY_TIMEOUT_MS),
+      withTimeout(redis.ping(), READY_TIMEOUT_MS),
+    ]);
 
     const checks = {
       postgres: db.status === "fulfilled" ? "ok" : "down",
