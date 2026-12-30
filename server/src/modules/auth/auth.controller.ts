@@ -1,6 +1,7 @@
 import type { Request, RequestHandler } from "express";
 import * as authService from "./auth.service.js";
-import { REFRESH_COOKIE, setRefreshCookie } from "../../lib/cookies.js";
+import { REFRESH_COOKIE, clearRefreshCookie, setRefreshCookie } from "../../lib/cookies.js";
+import { currentUser } from "../../middleware/auth.js";
 
 function contextOf(req: Request) {
   return {
@@ -41,4 +42,22 @@ export const refresh: RequestHandler = async (req, res) => {
   }
   res.set("Cache-Control", "no-store");
   res.json({ accessToken, user });
+};
+
+export const me: RequestHandler = async (req, res) => {
+  const result = await authService.getMe(currentUser(req).id);
+  res.set("Cache-Control", "no-store");
+  res.json(result);
+};
+
+export const logout: RequestHandler = async (req, res) => {
+  await authService.logout(req.cookies?.[REFRESH_COOKIE]);
+  clearRefreshCookie(res);
+  res.status(204).end();
+};
+
+export const logoutAll: RequestHandler = async (req, res) => {
+  await authService.logoutAll(currentUser(req).id);
+  clearRefreshCookie(res);
+  res.status(204).end();
 };

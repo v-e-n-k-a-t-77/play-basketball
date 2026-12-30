@@ -81,3 +81,48 @@ export async function markEmailVerified(userId: string, db: Db = pool): Promise<
 export async function touchLastLogin(userId: string, db: Db = pool): Promise<void> {
   await db.query("UPDATE users SET last_login_at = now() WHERE id = $1", [userId]);
 }
+
+export type ProfileRow = {
+  user_id: string;
+  bio: string | null;
+  skill_level: number;
+  position: "PG" | "SG" | "SF" | "PF" | "C" | "ANY";
+  home_area: string | null;
+  games_completed: number;
+  games_hosted: number;
+  email_reminders: boolean;
+};
+
+export type PublicProfile = {
+  userId: string;
+  bio: string | null;
+  skillLevel: number;
+  position: ProfileRow["position"];
+  homeArea: string | null;
+  gamesCompleted: number;
+  gamesHosted: number;
+  emailReminders: boolean;
+};
+
+export function toPublicProfile(row: ProfileRow): PublicProfile {
+  return {
+    userId: row.user_id,
+    bio: row.bio,
+    skillLevel: row.skill_level,
+    position: row.position,
+    homeArea: row.home_area,
+    gamesCompleted: row.games_completed,
+    gamesHosted: row.games_hosted,
+    emailReminders: row.email_reminders,
+  };
+}
+
+export async function findProfile(userId: string, db: Db = pool): Promise<ProfileRow | undefined> {
+  const { rows } = await db.query<ProfileRow>(
+    `SELECT user_id, bio, skill_level, position, home_area,
+            games_completed, games_hosted, email_reminders
+     FROM player_profiles WHERE user_id = $1`,
+    [userId],
+  );
+  return rows[0];
+}

@@ -107,3 +107,19 @@ export async function revokeFamily(familyId: string, db: Db = pool): Promise<voi
     [familyId],
   );
 }
+
+export async function revokeFamilyByTokenHash(tokenHash: string, db: Db = pool): Promise<void> {
+  await db.query(
+    `UPDATE refresh_tokens
+     SET revoked_at = COALESCE(revoked_at, now())
+     WHERE family_id = (SELECT family_id FROM refresh_tokens WHERE token_hash = $1)`,
+    [tokenHash],
+  );
+}
+
+export async function revokeAllForUser(userId: string, db: Db = pool): Promise<void> {
+  await db.query(
+    "UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1",
+    [userId],
+  );
+}

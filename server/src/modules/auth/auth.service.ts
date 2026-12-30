@@ -213,3 +213,29 @@ export async function refresh(rawToken: string | undefined, context: LoginContex
     rotation: { token: outcome.refreshToken, expiresAt: outcome.expiresAt },
   };
 }
+
+export async function getMe(userId: string) {
+  const user = await usersRepo.findById(userId);
+  if (!user) {
+    throw new AppError(401, "UNAUTHENTICATED", "This account no longer exists.");
+  }
+  if (user.is_banned) {
+    throw new AppError(403, "ACCOUNT_BANNED", "This account has been suspended.");
+  }
+
+  const profile = await usersRepo.findProfile(userId);
+  return {
+    user: usersRepo.toPublicUser(user),
+    profile: profile ? usersRepo.toPublicProfile(profile) : null,
+  };
+}
+
+export async function logout(rawToken: string | undefined): Promise<void> {
+  if (rawToken) {
+    await authRepo.revokeFamilyByTokenHash(hashToken(rawToken));
+  }
+}
+
+export async function logoutAll(userId: string): Promise<void> {
+  await authRepo.revokeAllForUser(userId);
+}
