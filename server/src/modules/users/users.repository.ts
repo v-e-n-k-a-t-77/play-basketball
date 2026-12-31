@@ -126,3 +126,11 @@ export async function findProfile(userId: string, db: Db = pool): Promise<Profil
   );
   return rows[0];
 }
+
+export async function updatePasswordHash(
+  userId: string,
+  passwordHash: string,
+  db: Db = pool,
+): Promise<void> {
+  await db.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
+}

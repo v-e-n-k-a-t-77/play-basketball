@@ -1,8 +1,13 @@
 import { Router } from "express";
 import { validateBody } from "../../middleware/validate.js";
 import * as controller from "./auth.controller.js";
-//import { registerSchema } from "./auth.schemas.js";
-import { loginSchema, registerSchema, verifyEmailSchema } from "./auth.schemas.js";
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  verifyEmailSchema,
+} from "./auth.schemas.js";
 import { requireAuth } from "../../middleware/auth.js";
 
 export const authRouter = Router();
@@ -14,3 +19,5 @@ authRouter.post("/refresh", controller.refresh);
 authRouter.get("/me", requireAuth, controller.me);
 authRouter.post("/logout", controller.logout);
 authRouter.post("/logout-all", requireAuth, controller.logoutAll);
+authRouter.post("/forgot-password", validateBody(forgotPasswordSchema), controller.forgotPassword);
+authRouter.post("/reset-password", validateBody(resetPasswordSchema), controller.resetPassword);

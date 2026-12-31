@@ -3,7 +3,7 @@ import { env } from "../../config/env.js";
 import { isUniqueViolation } from "../../db/pgErrors.js";
 import { withTransaction } from "../../db/pool.js";
 import { sendEmail } from "../../emails/mailer.js";
-import { verifyEmail } from "../../emails/templates.js";
+import { resetPasswordEmail, verifyEmail } from "../../emails/templates.js";
 import { generateToken, hashToken } from "../../lib/crypto.js";
 import { AppError } from "../../lib/errors.js";
 import { signAccessToken } from "../../lib/jwt.js";
@@ -238,4 +238,49 @@ export async function logout(rawToken: string | undefined): Promise<void> {
 
 export async function logoutAll(userId: string): Promise<void> {
   await authRepo.revokeAllForUser(userId);
+}
+
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+
+export async function forgotPassword(email: string): Promise<void> {
+  const user = await usersRepo.findByEmail(email);
+  if (!user) return;
+
+  const resetToken = generateToken();
+  await withTransaction(async (tx) => {
+    await authRepo.invalidateEmailTokens(user.id, "RESET_PASSWORD", tx);
+    await authRepo.insertEmailToken(
+      {
+        userId: user.id,
+        type: "RESET_PASSWORD",
+        tokenHash: hashToken(resetToken),
+        expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+      },
+      tx,
+    );
+  });
+
+  const link = `${env.CLIENT_URL}/reset-password?token=${resetToken}`;
+  try {
+    await sendEmail({
+      to: user.email,
+      ...resetPasswordEmail({ name: user.name, link }),
+    });
+  } catch (err) {
+    logger.error({ err, userId: user.id }, "Failed to send password reset email");
+  }
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  const passwordHash = await hashPassword(newPassword);
+
+  await withTransaction(async (tx) => {
+    const userId = await authRepo.consumeEmailToken(hashToken(token), "RESET_PASSWORD", tx);
+    if (!userId) {
+      throw new AppError(404, "NOT_FOUND", "This reset link is invalid or has expired.");
+    }
+
+    await usersRepo.updatePasswordHash(userId, passwordHash, tx);
+    await authRepo.revokeAllForUser(userId, tx);
+  });
 }

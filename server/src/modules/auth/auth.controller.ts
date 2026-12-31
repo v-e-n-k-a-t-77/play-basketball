@@ -61,3 +61,15 @@ export const logoutAll: RequestHandler = async (req, res) => {
   clearRefreshCookie(res);
   res.status(204).end();
 };
+
+export const forgotPassword: RequestHandler = async (req, res) => {
+  await authService.forgotPassword(req.body.email);
+  res.status(202).json({
+    message: "If an account exists for that email, a reset link has been sent.",
+  });
+};
+
+export const resetPassword: RequestHandler = async (req, res) => {
+  await authService.resetPassword(req.body.token, req.body.newPassword);
+  res.status(204).end();
+};

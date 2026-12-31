@@ -123,3 +123,14 @@ export async function revokeAllForUser(userId: string, db: Db = pool): Promise<v
     [userId],
   );
 }
+
+export async function invalidateEmailTokens(
+  userId: string,
+  type: "VERIFY_EMAIL" | "RESET_PASSWORD",
+  db: Db = pool,
+): Promise<void> {
+  await db.query(
+    "UPDATE email_tokens SET used_at = now() WHERE user_id = $1 AND type = $2 AND used_at IS NULL",
+    [userId, type],
+  );
+}
