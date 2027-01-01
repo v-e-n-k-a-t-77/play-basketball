@@ -73,3 +73,10 @@ export const resetPassword: RequestHandler = async (req, res) => {
   await authService.resetPassword(req.body.token, req.body.newPassword);
   res.status(204).end();
 };
+
+export const resendVerification: RequestHandler = async (req, res) => {
+  await authService.resendVerification(currentUser(req).id);
+  res.status(202).json({
+    message: "If your email still needs verifying, a new link has been sent.",
+  });
+};

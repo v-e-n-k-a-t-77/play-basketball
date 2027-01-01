@@ -21,3 +21,4 @@ authRouter.post("/logout", controller.logout);
 authRouter.post("/logout-all", requireAuth, controller.logoutAll);
 authRouter.post("/forgot-password", validateBody(forgotPasswordSchema), controller.forgotPassword);
 authRouter.post("/reset-password", validateBody(resetPasswordSchema), controller.resetPassword);
+authRouter.post("/resend-verification", requireAuth, controller.resendVerification);

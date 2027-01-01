@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { env } from "../../config/env.js";
 import { isUniqueViolation } from "../../db/pgErrors.js";
-import { withTransaction } from "../../db/pool.js";
+import { withTransaction, type Db } from "../../db/pool.js";
 import { sendEmail } from "../../emails/mailer.js";
 import { resetPasswordEmail, verifyEmail } from "../../emails/templates.js";
 import { generateToken, hashToken } from "../../lib/crypto.js";
@@ -13,8 +13,35 @@ import * as usersRepo from "../users/users.repository.js";
 import type { UserRow } from "../users/users.repository.js";
 import * as authRepo from "./auth.repository.js";
 import type { LoginInput, RegisterInput } from "./auth.schemas.js";
+//import { create } from "node:domain";
 
 const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
+async function createVerificationToken(userId: string, db: Db): Promise<string> {
+  const token = generateToken();
+  await authRepo.insertEmailToken(
+    {
+      userId,
+      type: "VERIFY_EMAIL",
+      tokenHash: hashToken(token),
+      expiresAt: new Date(Date.now() + VERIFY_TOKEN_TTL_MS),
+    },
+    db,
+  );
+  return token;
+}
+
+async function sendVerificationEmail(
+  user: { id: string; email: string; name: string },
+  token: string,
+): Promise<void> {
+  const link = `${env.CLIENT_URL}/verify-email?token=${token}`;
+  try {
+    await sendEmail({ to: user.email, ...verifyEmail({ name: user.name, link }) });
+  } catch (err) {
+    logger.error({ err, userId: user.id }, "Failed to send verification email");
+  }
+}
 
 export async function register(input: RegisterInput) {
   const passwordHash = await hashPassword(input.password);
@@ -27,17 +54,7 @@ export async function register(input: RegisterInput) {
         tx,
       );
       await usersRepo.insertProfile(row.id, tx);
-
-      const verificationToken = generateToken();
-      await authRepo.insertEmailToken(
-        {
-          userId: row.id,
-          type: "VERIFY_EMAIL",
-          tokenHash: hashToken(verificationToken),
-          expiresAt: new Date(Date.now() + VERIFY_TOKEN_TTL_MS),
-        },
-        tx,
-      );
+      const verificationToken = await createVerificationToken(row.id, tx);
 
       return { user: usersRepo.toPublicUser(row), verificationToken };
     });
@@ -49,15 +66,7 @@ export async function register(input: RegisterInput) {
   }
 
   // The user is saved. From here on, a failure must not undo the registration.
-  const link = `${env.CLIENT_URL}/verify-email?token=${created.verificationToken}`;
-  try {
-    await sendEmail({
-      to: created.user.email,
-      ...verifyEmail({ name: created.user.name, link }),
-    });
-  } catch (err) {
-    logger.error({ err, userId: created.user.id }, "Failed to send verification email");
-  }
+  await sendVerificationEmail(created.user, created.verificationToken);
 
   return { user: created.user };
 }
@@ -283,4 +292,19 @@ export async function resetPassword(token: string, newPassword: string): Promise
     await usersRepo.updatePasswordHash(userId, passwordHash, tx);
     await authRepo.revokeAllForUser(userId, tx);
   });
+}
+
+export async function resendVerification(userId: string): Promise<void> {
+  const user = await usersRepo.findById(userId);
+  if (!user) {
+    throw new AppError(401, "UNAUTHENTICATED", "This account no longer exists.");
+  }
+  if (user.email_verified_at) return;
+
+  const token = await withTransaction(async (tx) => {
+    await authRepo.invalidateEmailTokens(user.id, "VERIFY_EMAIL", tx);
+    return createVerificationToken(user.id, tx);
+  });
+
+  await sendVerificationEmail(user, token);
 }
