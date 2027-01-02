@@ -12,6 +12,7 @@ import { redis } from "./db/redis.js";
 import { withTimeout } from "./lib/timeout.js";
 import cors from "cors";
 import { env } from "./config/env.js";
+import { globalLimiter } from "./middleware/rateLimit.js";
 
 const READY_TIMEOUT_MS = 2000;
 
@@ -70,6 +71,7 @@ export function createApp() {
     res.status(ready ? 200 : 503).json({ status: ready ? "ready" : "unavailable", checks });
   });
 
+  app.use("/api/v1", globalLimiter);
   app.use("/api/v1/auth", authRouter);
 
   app.use(notFound);

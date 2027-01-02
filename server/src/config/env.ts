@@ -33,6 +33,10 @@ const envSchema = z.object({
       "CORS_ORIGINS entries must not end with /",
     ),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  RATE_LIMIT_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
   EMAIL_FROM: z.string().default("Play Basketball <no-reply@playbasketball.dev>"),
 });
 
